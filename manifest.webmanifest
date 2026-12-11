@@ -1,0 +1,13 @@
+{
+  "name": "CSU Event Tracker",
+  "short_name": "CSU Events",
+  "description": "Event registration and attendance for Caraga State University",
+  "start_url": "facilitator.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#053306",
+  "theme_color": "#0c6b0a",
+  "icons": [
+    { "src": "assets/img/csu-seal-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" }
+  ]
+}

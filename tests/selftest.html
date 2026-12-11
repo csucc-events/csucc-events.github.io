@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>CSU Event Tracker self-test</title>
+  <script src="../assets/vendor/qrcode.js"></script>
+  <script src="../assets/vendor/jsQR.js"></script>
+  <style>body{font:14px system-ui,sans-serif;margin:20px}li.ok{color:#137a2b}li.bad{color:#b3261e;font-weight:bold}img{width:220px;margin:6px;border:1px solid #ccc}</style>
+</head>
+<body>
+<h1>Self-test</h1>
+<p id="sum">Running…</p>
+<ul id="out"></ul>
+<div id="pics"></div>
+<script type="module">
+import { normalizeCode, newCode, csv, xlsx, crc32, stamp } from '../js/util.js';
+import { renderId, canvasToPng, layoutOf, printWidth, qrMatrix, loadImage, drawText } from '../js/idcard.js';
+const out = document.getElementById('out'); let pass = 0, fail = 0;
+const ok = (cond, name, extra = '') => { const li = document.createElement('li'); li.className = cond ? 'ok' : 'bad'; li.textContent = (cond ? 'PASS ' : 'FAIL ') + name + (extra ? ' — ' + extra : ''); out.append(li); cond ? pass++ : fail++; };
+
+// codes
+ok(normalizeCode('k7qm4xpd') === 'K7QM-4XPD', 'code: lower case and no dash');
+ok(normalizeCode(' K7QM - 4XPD ') === 'K7QM-4XPD', 'code: spaces and dash');
+ok(normalizeCode('K7QM-4XP') === null, 'code: too short is refused');
+ok(normalizeCode('https://example.com') === null, 'code: a web address is refused');
+ok(normalizeCode('K7QM-4XP0') === null, 'code: zero is never in a code');
+const many = new Set(Array.from({ length: 2000 }, newCode));
+ok(many.size === 2000 && [...many].every((c) => normalizeCode(c) === c), 'code: 2000 new codes are valid and distinct');
+ok(stamp('2026-12-13T23:42:05Z') === '2026-12-14 07:42:05', 'time: report stamps are Philippine time', stamp('2026-12-13T23:42:05Z'));
+
+// QR: what we draw must decode to the code
+for (const code of ['K7QM-4XPD', '2222-ZZZZ', newCode()]) {
+  const m = qrMatrix(code), n = m.length, s = 8, c = document.createElement('canvas');
+  c.width = c.height = (n + 8) * s; const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.fillStyle = '#000';
+  m.forEach((row, r) => row.forEach((d, k) => d && x.fillRect((k + 4) * s, (r + 4) * s, s, s)));
+  const img = x.getImageData(0, 0, c.width, c.height);
+  ok(jsQR(img.data, img.width, img.height)?.data === code, `QR decodes back to ${code}`, `version ${(n - 17) / 4}`);
+}
+const link = 'https://giovannimamogay.github.io/CSUEventTracker/?e=SINAG2026';
+ok(qrMatrix(link).length > 21, 'QR: a link is drawn (byte mode)');
+
+// a full ID on the SINAG design
+const design = await loadImage('sinag-design-300ppi.png');
+const layout = layoutOf({ layout: null });
+const people = [
+  { full_name: 'Juan Dela Cruz', role: 'Student', code: 'K7QM-4XPD' },
+  { full_name: 'Maria Cristina Dela Cruz-Villanueva Santos', role: 'Resource Speaker', code: '9HJK-MNPQ' },
+  { full_name: 'Li', role: 'Evaluator', code: 'ABCD-EFGH' },
+];
+for (const p of people) {
+  const c = await renderId(design, p, layout);
+  ok(c.width === 685 && c.height === 1011, `ID size for ${p.full_name}`, `${c.width} x ${c.height}`);
+  // the QR must decode from the finished ID, as a phone camera would see it
+  const x = c.getContext('2d'); const img = x.getImageData(0, 0, c.width, c.height);
+  ok(jsQR(img.data, img.width, img.height)?.data === p.code, `QR on the ID decodes (${p.code})`);
+  // and from a smaller copy, like a phone screen photographed at arm's length
+  const s = document.createElement('canvas'); s.width = 343; s.height = 506; s.getContext('2d').drawImage(c, 0, 0, 343, 506);
+  const si = s.getContext('2d').getImageData(0, 0, 343, 506);
+  ok(jsQR(si.data, si.width, si.height)?.data === p.code, `QR decodes at half size (${p.code})`);
+  const png = await canvasToPng(c, printWidth(layout, c.width, c.height));
+  const b = new Uint8Array(await png.arrayBuffer());
+  const pHYs = String.fromCharCode(...b.slice(37, 41));
+  const ppm = new DataView(b.buffer).getUint32(41);
+  ok(pHYs === 'pHYs' && Math.abs(ppm / 39.37 - 300) < 2, 'PNG carries 300 ppi', `${pHYs} ${Math.round(ppm / 39.37)} ppi`);
+  const view = await createImageBitmap(png).then(() => true, () => false);
+  ok(view, 'PNG with pHYs opens');
+  const im = document.createElement('img'); im.src = URL.createObjectURL(png); im.title = p.full_name; document.getElementById('pics').append(im);
+  window.lastId = c;
+}
+ok(printWidth(layout, 685, 1011) === 58, 'print width of the SINAG design', printWidth(layout, 685, 1011) + ' mm');
+ok(printWidth(layout, 638, 1011) === 54, 'print width of a standard card', printWidth(layout, 638, 1011) + ' mm');
+
+// spreadsheet files
+const x = xlsx([{ name: 'Attendance', title: ['Test'], header: ['No.', 'Name', 'Time in'], rows: [[1, 'Juan & "Ana" <x>', '2026-12-14 07:42:05'], [2, 'Ñiño', '']] }]);
+const zb = new Uint8Array(await x.arrayBuffer());
+ok(zb[0] === 0x50 && zb[1] === 0x4b, 'Excel file is a ZIP');
+window.xlsxBytes = [...zb];
+const c2 = csv([['a', 'b,c'], ['"q"', 'Ñ']]);
+const cb = new Uint8Array(await c2.arrayBuffer());
+ok(cb[0] === 0xef && cb[1] === 0xbb && cb[2] === 0xbf && new TextDecoder().decode(cb.slice(3)) === 'a,"b,c"\r\n"""q""",Ñ', 'CSV quoting, UTF-8 with the mark Excel needs');
+ok(crc32(new TextEncoder().encode('123456789')) === 0xcbf43926, 'CRC-32 check value');
+
+document.getElementById('sum').textContent = `${pass} passed, ${fail} failed`;
+document.title = `${fail ? 'FAIL' : 'PASS'} ${pass}/${pass + fail}`;
+window.testDone = { pass, fail };
+</script>
+</body>
+</html>

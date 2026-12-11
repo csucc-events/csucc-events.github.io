@@ -1,0 +1,15 @@
+<!doctype html><meta charset="utf-8"><title>sw test</title>
+<script>
+(async () => {
+  const lines = [];
+  try {
+    const r = await navigator.serviceWorker.register('../sw.js', { scope: '../' });
+    const w = r.installing || r.waiting || r.active;
+    await new Promise((res) => { if (!w || w.state === 'activated') return res(); w.addEventListener('statechange', () => { if (w.state === 'activated' || w.state === 'redundant') res(); }); setTimeout(res, 8000); });
+    lines.push('registered: ' + (r.active ? r.active.state : (w && w.state)));
+    const keys = await caches.keys(); lines.push('caches: ' + keys.join(','));
+    if (keys[0]) { const c = await caches.open(keys[0]); lines.push('cached files: ' + (await c.keys()).length); }
+  } catch (e) { lines.push('ERROR ' + e.name + ': ' + e.message); }
+  await fetch('/_result/results.txt', { method: 'POST', body: lines.join('\n') });
+})();
+</script>
