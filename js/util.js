@@ -95,6 +95,16 @@ const MESSAGES = {
   NOT_SIGNED_IN: 'Please sign in again.',
   USER_NOT_FOUND: 'No login with that email exists yet. Create it first in Supabase (Authentication > Users > Add user).',
   FACILITATOR_LIMIT: 'An event can have at most 10 facilitators.',
+  EMAIL_EXISTS: 'A login with this email already exists.',
+  PASSWORD_SHORT: 'The password needs at least 8 characters.',
+  PASSWORD_WEAK: 'Supabase refused this password as too weak. Try a longer one with letters and numbers.',
+  ADMIN_KEY_MISSING: 'The staff-admin function cannot find its admin key. See docs/SETUP.md, step 6.',
+  FUNCTION_MISSING: 'The staff-admin function is not installed yet (docs/SETUP.md, step 6). Until then, create logins in Supabase > Authentication > Users.',
+  NOT_YOURSELF: 'You cannot remove your own login.',
+  NOT_STAFF: 'That person is not on the staff list.',
+  ROLE_FAILED: 'The login was created, but giving it a role failed. Add it again with Add staff (leave the password blank).',
+  CREATE_FAILED: 'Supabase could not create the login.',
+  same_password: 'The new password must be different from the old one.',
 };
 export function friendly(err) {
   if (!err) return '';

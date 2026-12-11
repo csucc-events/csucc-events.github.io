@@ -1,5 +1,5 @@
 // Coordinator: events, sessions, ID design, facilitators, registrants, reports and clearing records.
-import { db, files, eq } from './sb.js';
+import { db, files, eq, staffAdmin } from './sb.js';
 import { h, $, friendly, toast, modal, busy, download, csv, xlsx, stamp, eventDates, safeFile, fmtDateTime, confirmBox } from './util.js';
 import { shell } from './shell.js';
 import { requireStaff } from './staffauth.js';
@@ -468,30 +468,82 @@ ${regs.map((r, i) => `<tr><td class="n">${i + 1}</td><td>${esc(r.code)}</td><td>
 }
 
 // ------------------------------------------------------------------ staff
+function newPassword() {
+  const chars = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  const b = crypto.getRandomValues(new Uint8Array(10));
+  return [...b].map((x) => chars[x % chars.length]).join('');
+}
+
+function passwordShown(who, email, password) {
+  const m = modal([h('h3', 'Give these to ' + who),
+    h('p', 'Sign-in page: ', h('b', new URL('./facilitator.html', location.href).href)),
+    h('div.notice', h('div', 'Email: ', h('b', email)), h('div', 'Password: ', h('b', { style: { fontFamily: 'monospace', fontSize: '1.15rem' } }, password))),
+    h('p.small.muted', { style: { marginTop: '10px' } }, 'They can change it after signing in (Password, at the top). This password is not shown again.'),
+    h('div.row.end', h('button.btn.ghost', { onclick: () => { navigator.clipboard?.writeText(`Email: ${email}\nPassword: ${password}`); toast('Copied.'); } }, 'Copy'), h('button.btn', { onclick: () => m.close() }, 'Done'))]);
+}
+
 async function staffPage() {
   const list = h('div');
-  const email = h('input', { type: 'email', placeholder: 'their login email' });
-  const name = h('input', { type: 'text', placeholder: 'Full name' });
+  const email = h('input', { type: 'email', placeholder: 'name@example.com', autocomplete: 'off' });
+  const name = h('input', { type: 'text', placeholder: 'Full name', autocomplete: 'off' });
   const role = h('select', h('option', { value: 'facilitator' }, 'Facilitator'), h('option', { value: 'coordinator' }, 'Coordinator'));
-  const add = h('button.btn', 'Add');
+  const pass = h('input', { type: 'text', value: newPassword(), autocomplete: 'off', style: { fontFamily: 'monospace' } });
+  const add = h('button.btn', 'Create login');
   const m = modal([h('h3', 'Staff'),
-    h('p.small.muted', 'First create the person’s login in Supabase (Authentication > Users > Add user, tick Auto Confirm). Then add them here with a role.'),
+    h('p.small.muted', 'Create a login for a coordinator or facilitator. A temporary password is suggested; they can change it after signing in.'),
     h('div.grid2', h('div', h('label', 'Email'), email), h('div', h('label', 'Full name'), name)),
-    h('div.row', { style: { marginTop: '10px' } }, h('div.grow', role), add), h('hr'), list,
+    h('div.grid2', { style: { marginTop: '10px' } }, h('div', h('label', 'Role'), role),
+      h('div', h('label', 'Temporary password ', h('span.hint', '(at least 8 characters)')), h('div.row', { style: { flexWrap: 'nowrap' } }, h('div.grow', pass), h('button.btn.small.ghost', { onclick: () => { pass.value = newPassword(); } }, 'New')))),
+    h('div.row.end', { style: { marginTop: '10px' } }, add), h('hr'), list,
     h('div.row.end', h('button.btn.ghost', { onclick: () => m.close() }, 'Close'))], { wide: true });
+
   async function load() {
     const rows = await db.select('staff', 'select=*&order=role.asc,full_name.asc');
-    list.replaceChildren(h('table.list', h('tr', h('th', 'Name'), h('th', 'Email'), h('th', 'Role'), h('th', '')), rows.map((s) => h('tr',
+    list.replaceChildren(h('div.tablewrap', h('table.list', h('tr', h('th', 'Name'), h('th', 'Email'), h('th', 'Role'), h('th', '')), rows.map((s) => h('tr',
       h('td', s.full_name), h('td', s.email), h('td', s.role),
       h('td', s.user_id === me.user_id ? h('span.tiny.muted', 'you') : h('div.row',
-        h('button.btn.small.ghost', { onclick: async () => { try { await db.rpc('add_staff', { p_email: s.email, p_role: s.role === 'coordinator' ? 'facilitator' : 'coordinator', p_full_name: s.full_name }); load(); } catch (x) { toast(friendly(x), 'bad'); } } }, s.role === 'coordinator' ? 'Make facilitator' : 'Make coordinator'),
-        h('button.btn.small.danger.ghost', { onclick: async () => { if (await confirmBox('Remove from staff?', `${s.full_name || s.email} will no longer be able to use the coordinator or facilitator pages. Their login stays in Supabase.`, 'Remove', true)) { try { await db.remove('staff', `user_id=${eq(s.user_id)}`); load(); } catch (x) { toast(friendly(x), 'bad'); } } } }, 'Remove')))))));
+        h('button.btn.small.ghost', { onclick: () => changeRole(s) }, s.role === 'coordinator' ? 'Make facilitator' : 'Make coordinator'),
+        h('button.btn.small.ghost', { onclick: () => resetPassword(s) }, 'New password'),
+        h('button.btn.small.danger.ghost', { onclick: () => removeStaff(s) }, 'Remove'))))))));
+  }
+  async function changeRole(s) {
+    try { await db.rpc('add_staff', { p_email: s.email, p_role: s.role === 'coordinator' ? 'facilitator' : 'coordinator', p_full_name: s.full_name }); load(); }
+    catch (x) { toast(friendly(x), 'bad'); }
+  }
+  async function resetPassword(s) {
+    const pw = newPassword();
+    if (!(await confirmBox('Set a new password?', `${s.full_name || s.email} will need the new password to sign in. Their current one stops working.`, 'Set new password'))) return;
+    try { await staffAdmin({ action: 'set_password', user_id: s.user_id, password: pw }); passwordShown(s.full_name || s.email, s.email, pw); }
+    catch (x) { toast(friendly(x), 'bad'); }
+  }
+  async function removeStaff(s) {
+    if (!(await confirmBox('Remove this person?', `${s.full_name || s.email} will be removed from the staff and their login deleted. Attendance they recorded stays.`, 'Remove', true))) return;
+    try { await staffAdmin({ action: 'remove', user_id: s.user_id }); load(); toast('Removed.'); }
+    catch (x) {
+      if (x.code !== 'FUNCTION_MISSING') return toast(friendly(x), 'bad');
+      try { await db.remove('staff', `user_id=${eq(s.user_id)}`); load(); toast('Removed from the staff. Their login is still in Supabase (the staff-admin function is not installed).'); }
+      catch (y) { toast(friendly(y), 'bad'); }
+    }
   }
   add.onclick = async () => {
-    if (!email.value.trim() || !name.value.trim()) return toast('Enter the email and full name.', 'bad');
-    busy(add, true);
-    try { await db.rpc('add_staff', { p_email: email.value.trim(), p_role: role.value, p_full_name: name.value.trim() }); email.value = ''; name.value = ''; load(); toast('Added.', 'good'); }
-    catch (x) { toast(friendly(x), 'bad'); } finally { busy(add, false); }
+    const em = email.value.trim().toLowerCase(), nm = name.value.trim(), pw = pass.value.trim();
+    if (!em || !nm) return toast('Enter the email and full name.', 'bad');
+    if (pw.length < 8) return toast('The password needs at least 8 characters.', 'bad');
+    busy(add, true, 'Creating…');
+    try {
+      await staffAdmin({ action: 'create', email: em, password: pw, full_name: nm, role: role.value });
+      passwordShown(nm, em, pw);
+      email.value = ''; name.value = ''; pass.value = newPassword(); load();
+    } catch (x) {
+      if (x.code === 'EMAIL_EXISTS' || x.code === 'FUNCTION_MISSING') {
+        // the login exists already (or was made in Supabase by hand): just give it the role
+        try {
+          await db.rpc('add_staff', { p_email: em, p_role: role.value, p_full_name: nm });
+          email.value = ''; name.value = ''; load();
+          toast(x.code === 'EMAIL_EXISTS' ? 'That login already existed: it now has the role. Use New password if they need one.' : 'Added the existing login with its role.', 'good');
+        } catch (y) { toast(friendly(y.code === 'USER_NOT_FOUND' && x.code === 'FUNCTION_MISSING' ? x : y), 'bad'); }
+      } else toast(friendly(x), 'bad');
+    } finally { busy(add, false); }
   };
   load().catch((x) => list.replaceChildren(h('div.notice.bad', friendly(x))));
 }

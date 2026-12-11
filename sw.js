@@ -1,7 +1,7 @@
 // Keeps the app's own files on the phone, so the pages open without a signal.
 // Online, the newest files are always fetched first; offline, the saved copies are used.
 // Data from Supabase is never cached here: the Facilitator page saves what it needs itself.
-const CACHE = 'csuet-v1';
+const CACHE = 'csuet-v2';
 const FILES = [
   './', 'index.html', 'facilitator.html', 'coordinator.html', 'manifest.webmanifest',
   'assets/css/app.css', 'assets/img/csu-seal.png', 'assets/img/csu-seal-192.png', 'assets/fonts/Orbitron.ttf',

@@ -60,6 +60,20 @@ export async function signIn(email, password) {
   return data.user;
 }
 
+// a signed-in person changes their own password (no admin rights needed)
+export async function changePassword(password) {
+  await request('/auth/v1/user', { method: 'PUT', body: { password } });
+}
+
+// the staff-admin server function (supabase/functions/staff-admin)
+export async function staffAdmin(body) {
+  try { return await request('/functions/v1/staff-admin', { method: 'POST', body }); }
+  catch (e) {
+    if (e.status === 404 && !/^[A-Z_]+$/.test(e.message)) throw new ApiError('FUNCTION_MISSING', 404, 'FUNCTION_MISSING');
+    throw e;
+  }
+}
+
 export async function signOut() {
   try { if (session) await request('/auth/v1/logout', { method: 'POST' }); } catch { /* signing out offline is fine */ }
   store(null);

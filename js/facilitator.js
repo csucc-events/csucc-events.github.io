@@ -252,6 +252,10 @@ function handle(raw, how) {
   const att = attOf();
   const rec = att[code] || {};
   const label = mode === 'in' ? 'Time in' : 'Time out';
+  if (mode === 'in' && rec.out) {                                     // time out may come first; time in may not follow it
+    show('err', person?.full_name || code, `Already timed out at ${fmtTime(rec.out)}. Time in is not allowed after time out.`);
+    beep('err'); return;
+  }
   if (rec[mode]) {
     show('dup', person?.full_name || code, `Already ${mode === 'in' ? 'timed in' : 'timed out'} at ${fmtTime(rec[mode])}. Nothing new recorded.`);
     beep('dup'); return;
@@ -302,8 +306,10 @@ async function sync() {
         if (a.status === 'duplicate' && s) {
           const att = get(K.att(s.session_id), {});
           if (att[s.code]) { att[s.code][s.kind] = a.at; put(K.att(s.session_id), att); }
-        } else if (['unknown', 'other_event', 'not_allowed'].includes(a.status) && s) {
-          const why = { unknown: 'is not registered', other_event: 'is registered for a different event', not_allowed: 'could not be recorded (no access to this event)' }[a.status];
+        } else if (['unknown', 'other_event', 'not_allowed', 'after_out'].includes(a.status) && s) {
+          const why = { unknown: 'is not registered', other_event: 'is registered for a different event', not_allowed: 'could not be recorded (no access to this event)',
+            after_out: `was already timed out at ${fmtTime(a.at)} on another phone, so the time in was refused` }[a.status];
+          if (a.status === 'after_out') { const att = get(K.att(s.session_id), {}); att[s.code] = { ...(att[s.code] || {}), out: a.at }; put(K.att(s.session_id), att); }
           addProblem(`${s.code} ${why} (${s.kind === 'in' ? 'time in' : 'time out'} at ${fmtTime(s.scanned_at)}).`);
           const att = get(K.att(s.session_id), {});
           if (att[s.code]) { delete att[s.code][s.kind]; put(K.att(s.session_id), att); }

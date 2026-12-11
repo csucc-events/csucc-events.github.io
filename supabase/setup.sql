@@ -81,6 +81,8 @@ grant select on public.events to anon;
 grant select, insert, update, delete on public.events, public.sessions, public.event_facilitators, public.staff to authenticated;
 grant select, update, delete on public.registrations to authenticated;
 grant select, delete on public.attendance to authenticated;
+-- the staff-admin server function (supabase/functions/staff-admin) works as service_role
+grant all on all tables in schema public to service_role;
 
 create or replace function public.is_coordinator() returns boolean
 language sql stable security definer set search_path = public as $$
@@ -256,11 +258,12 @@ returns jsonb
 language plpgsql security definer set search_path = public as $$
 declare
   s jsonb; ses public.sessions; r public.registrations; prev public.attendance;
-  answers jsonb := '[]'::jsonb; v_status text; v_rows integer;
+  answers jsonb := '[]'::jsonb; v_status text; v_rows integer; v_at timestamptz;
 begin
   if auth.uid() is null then raise exception 'NOT_SIGNED_IN'; end if;
   for s in select * from jsonb_array_elements(p_scans) loop
     ses := null; r := null; prev := null;
+    v_at := coalesce((s->>'scanned_at')::timestamptz, now());
     select * into ses from public.sessions where id = (s->>'session_id')::uuid;
     if ses.id is null or not public.can_work(ses.event_id) or (s->>'kind') not in ('in', 'out') then
       answers := answers || jsonb_build_array(jsonb_build_object('id', s->>'id', 'status', 'not_allowed'));
@@ -272,8 +275,20 @@ begin
         case when exists (select 1 from public.registrations where code = upper(trim(s->>'code'))) then 'other_event' else 'unknown' end));
       continue;
     end if;
+    -- a time out may come without a time in, but no time in is accepted after the time out
+    -- (compared by when each was scanned, so a phone that was offline cannot reorder them)
+    if s->>'kind' = 'in' then
+      select * into prev from public.attendance where registration_id = r.id and session_id = ses.id and kind = 'out';
+      if prev.id is not null and prev.scanned_at <= v_at
+         and not exists (select 1 from public.attendance where id = (s->>'id')::uuid) then
+        answers := answers || jsonb_build_array(jsonb_build_object('id', s->>'id', 'status', 'after_out',
+          'registration_id', r.id, 'full_name', r.full_name, 'role', r.role, 'at', prev.scanned_at));
+        continue;
+      end if;
+      prev := null;
+    end if;
     insert into public.attendance (id, registration_id, session_id, kind, scanned_at, recorded_by, device)
-    values ((s->>'id')::uuid, r.id, ses.id, s->>'kind', coalesce((s->>'scanned_at')::timestamptz, now()), auth.uid(), left(coalesce(s->>'device', ''), 80))
+    values ((s->>'id')::uuid, r.id, ses.id, s->>'kind', v_at, auth.uid(), left(coalesce(s->>'device', ''), 80))
     on conflict do nothing;
     get diagnostics v_rows = row_count;
     select * into prev from public.attendance where registration_id = r.id and session_id = ses.id and kind = s->>'kind';

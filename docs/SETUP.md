@@ -4,6 +4,9 @@ About 10 minutes, once. You need the Supabase project and the GitHub repository 
 
 ## 1. Create the database (Supabase)
 
+When the app is updated, run the newest `supabase/setup.sql` again the same way. It is safe to run again.
+
+
 1. Open your project at https://supabase.com/dashboard and choose **SQL Editor** in the left menu.
 2. Click **New query**.
 3. Open `supabase/setup.sql` from this folder in Notepad, select everything (Ctrl+A), copy, and paste it into the editor.
@@ -50,6 +53,24 @@ in the app anyway, because only people on the staff list get a role.
 | Facilitator | `…/CSUEventTracker/facilitator.html` | Facilitators |
 
 A registration link straight to one event: `…/CSUEventTracker/?e=EVENTCODE` (the Coordinator page shows it, with a QR to print).
+
+## 6. Install the staff-admin function (Supabase)
+
+This lets coordinators create staff logins with a password, set a new password, and remove a login, all from
+the Coordinator page (Staff). Without it, logins are made by hand as in step 2.
+
+1. Choose **Edge Functions** in the left menu, then **Deploy a new function** > **Via Editor**.
+2. Name it exactly `staff-admin`.
+3. Delete the sample code in the editor. Open `supabase/functions/staff-admin/index.ts` from this folder in
+   Notepad, copy all of it, paste it into the editor, and click **Deploy function**.
+4. When it is deployed, open the function's **Details** (or **Settings**) and turn **off**
+   "Verify JWT with legacy secret" (in some versions "Enforce JWT verification"). Save. The function checks
+   who is asking by itself, and allows coordinators only.
+5. Test it: Coordinator page > **Staff** > fill in a name and email > **Create login**.
+
+If the Staff window says the function "cannot find its admin key": open **Project Settings** > **API Keys**,
+reveal and copy the **secret** key, then go to **Edge Functions** > **Secrets**, add a secret named `ADMIN_KEY`
+with that key as its value, and save. Never paste the secret key anywhere else.
 
 ## Before every event
 
