@@ -1,7 +1,7 @@
 // Keeps the app's own files on the phone, so the pages open without a signal.
 // Online, the newest files are always fetched first; offline, the saved copies are used.
 // Data from Supabase is never cached here: the Facilitator page saves what it needs itself.
-const CACHE = 'csuet-v2';
+const CACHE = 'csuet-v3';
 const FILES = [
   './', 'index.html', 'facilitator.html', 'coordinator.html', 'manifest.webmanifest',
   'assets/css/app.css', 'assets/img/csu-seal.png', 'assets/img/csu-seal-192.png', 'assets/fonts/Orbitron.ttf',
@@ -23,7 +23,8 @@ self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
   e.respondWith((async () => {
     try {
-      const res = await fetch(e.request);
+      // always ask the server whether the file changed (GitHub Pages lets browsers reuse files for 10 minutes)
+      const res = await fetch(e.request.url, { cache: 'no-cache', credentials: 'same-origin' });
       if (res.ok) { const c = await caches.open(CACHE); c.put(e.request, res.clone()); }
       return res;
     } catch {

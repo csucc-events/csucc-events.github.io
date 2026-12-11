@@ -19,6 +19,15 @@ export function shell(subtitle, right = null) {
 // The service worker keeps the app working on a phone that loses its connection (facilitators).
 export function registerWorker() {
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-    navigator.serviceWorker.register('sw.js').catch((e) => console.warn('Offline support is unavailable', e));
+    const hadController = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.register('sw.js').then((r) => r.update().catch(() => {})).catch((e) => console.warn('Offline support is unavailable', e));
+    // a newer version of the app arrived while this page was open: offer to reload (never reload by itself,
+    // so a facilitator in the middle of a line is not interrupted)
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController || document.getElementById('update-bar')) return;
+      const bar = h('div', { id: 'update-bar', class: 'notice warn noprint', style: { position: 'fixed', top: '8px', left: '50%', transform: 'translateX(-50%)', zIndex: 90, display: 'flex', gap: '10px', alignItems: 'center', boxShadow: '0 6px 20px rgba(0,0,0,.2)' } },
+        'A newer version of the app is ready.', h('button.btn.small', { onclick: () => location.reload() }, 'Reload'));
+      document.body.append(bar);
+    });
   }
 }

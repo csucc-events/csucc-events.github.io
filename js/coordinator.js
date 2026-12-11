@@ -1,13 +1,14 @@
 // Coordinator: events, sessions, ID design, facilitators, registrants, reports and clearing records.
 import { db, files, eq, staffAdmin } from './sb.js';
 import { h, $, friendly, toast, modal, busy, download, csv, xlsx, stamp, eventDates, safeFile, fmtDateTime, confirmBox } from './util.js';
-import { shell } from './shell.js';
+import { shell, registerWorker } from './shell.js';
 import { requireStaff } from './staffauth.js';
 import { designFor } from './design.js';
 import { renderId, canvasToPng, idFileName, layoutOf, printWidth, drawQr, drawText, loadFonts, DEFAULT_LAYOUT } from './idcard.js';
 
 const app = $('#app');
 const sh = shell('Coordinator');
+registerWorker();
 let me = null, events = [], current = null, tab = 'overview';
 const TABS = [['overview', 'Overview'], ['details', 'Details'], ['sessions', 'Sessions'], ['design', 'ID design'], ['facilitators', 'Facilitators'], ['registrants', 'Registrants'], ['report', 'Report & cleanup']];
 loadFonts();

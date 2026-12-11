@@ -36,7 +36,7 @@ for (const code of ['K7QM-4XPD', '2222-ZZZZ', newCode()]) {
   const img = x.getImageData(0, 0, c.width, c.height);
   ok(jsQR(img.data, img.width, img.height)?.data === code, `QR decodes back to ${code}`, `version ${(n - 17) / 4}`);
 }
-const link = 'https://giovannimamogay.github.io/CSUEventTracker/?e=SINAG2026';
+const link = 'https://csucc-events.github.io/?e=SINAG2026';
 ok(qrMatrix(link).length > 21, 'QR: a link is drawn (byte mode)');
 
 // a full ID on the SINAG design

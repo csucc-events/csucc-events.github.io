@@ -41,18 +41,18 @@ in the app anyway, because only people on the staff list get a role.
 
 ## 5. Publish the app (GitHub Pages)
 
-1. Open the repository on GitHub > **Settings** > **Pages**.
+1. Open the repository on GitHub (account `csucc-events`, repository `csucc-events.github.io`) > **Settings** > **Pages**.
 2. Under **Build and deployment**, set **Source** to "Deploy from a branch", **Branch** to `main` and folder `/ (root)`, and click **Save**.
-3. After a minute the address appears at the top of that page, for example
-   `https://giovannimamogay.github.io/CSUEventTracker/`.
+3. After a minute the address appears at the top of that page: `https://csucc-events.github.io/`.
+   (A repository named `<account>.github.io` is served at the top of the address, with no folder.)
 
 | Page | Address | Who |
 |---|---|---|
-| Registration | `…/CSUEventTracker/` | Participants |
-| Coordinator | `…/CSUEventTracker/coordinator.html` | Coordinators |
-| Facilitator | `…/CSUEventTracker/facilitator.html` | Facilitators |
+| Registration | `https://csucc-events.github.io/` | Participants |
+| Coordinator | `https://csucc-events.github.io/coordinator.html` | Coordinators |
+| Facilitator | `https://csucc-events.github.io/facilitator.html` | Facilitators |
 
-A registration link straight to one event: `…/CSUEventTracker/?e=EVENTCODE` (the Coordinator page shows it, with a QR to print).
+A registration link straight to one event: `https://csucc-events.github.io/?e=EVENTCODE` (the Coordinator page shows it, with a QR to print).
 
 ## 6. Install the staff-admin function (Supabase)
 
